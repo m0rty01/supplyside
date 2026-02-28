@@ -19,11 +19,34 @@ function buildUrl(path: string, params: Record<string, string> = {}): string {
 
 async function cgFetch<T>(path: string, params: Record<string, string> = {}, revalidate = 300): Promise<T> {
     const url = buildUrl(path, params);
-    const res = await fetch(url, { next: { revalidate } });
-    if (!res.ok) {
-        throw new Error(`CoinGecko ${path}: HTTP ${res.status}`);
+
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    while (attempts < maxAttempts) {
+        attempts++;
+        try {
+            const res = await fetch(url, { next: { revalidate } });
+
+            if (res.status === 429) {
+                // Rate limit hit — wait and retry
+                const waitTime = attempts * 2000; // 2s, 4s...
+                console.warn(`CoinGecko 429: Rate limit hit. Waiting ${waitTime}ms (Attempt ${attempts}/${maxAttempts})...`);
+                await new Promise(resolve => setTimeout(resolve, waitTime));
+                continue;
+            }
+
+            if (!res.ok) {
+                throw new Error(`CoinGecko ${path}: HTTP ${res.status}`);
+            }
+            return res.json() as Promise<T>;
+        } catch (err) {
+            if (attempts >= maxAttempts) throw err;
+            const waitTime = attempts * 1000;
+            await new Promise(resolve => setTimeout(resolve, waitTime));
+        }
     }
-    return res.json() as Promise<T>;
+    throw new Error(`CoinGecko ${path}: Failed after ${maxAttempts} attempts`);
 }
 
 /**
