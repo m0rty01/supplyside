@@ -19,7 +19,8 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
-    const entry = getRegistryEntry(params.slug);
+    const { slug } = await (params as any);
+    const entry = getRegistryEntry(slug);
     if (!entry) return { title: 'Token Not Found — SupplySide' };
 
     return {
@@ -52,7 +53,8 @@ function MetricPill({ label, value, highlight }: { label: string; value: string;
 }
 
 export default async function TokenPage({ params }: { params: { slug: string } }) {
-    const entry = getRegistryEntry(params.slug);
+    const { slug } = await (params as any);
+    const entry = getRegistryEntry(slug);
     if (!entry) notFound();
 
     // Fetch live market data
