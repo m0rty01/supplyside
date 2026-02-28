@@ -1,24 +1,30 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { getToken, ALL_TOKENS } from '@/lib/tokens';
+import { getRegistryEntry, ALL_SLUGS } from '@/lib/token-registry';
+import { getCoinData, getCoinHistory } from '@/lib/api/coingecko';
+import { buildTokenFromMarket } from '@/lib/token-builder';
 import { formatSupply, formatUSD, riskLevelColor, riskLevelLabel, rolling30DayPressure, rolling90DayPressure } from '@/lib/supply-utils';
 import { RiskScoreCard } from '@/components/cards/RiskScoreCard';
 import { SupplyTimeline } from '@/components/charts/SupplyTimeline';
 import { UnlockCalendar } from '@/components/charts/UnlockCalendar';
 import { UnlockTable } from '@/components/tables/UnlockTable';
 import { PriceOverlayChart } from '@/components/charts/PriceOverlayChart';
-import { Calendar, TrendingDown, AlertTriangle, Database, ChevronLeft, ExternalLink } from 'lucide-react';
+import { Calendar, TrendingDown, AlertTriangle, Database, ChevronLeft } from 'lucide-react';
 
-export function generateStaticParams() {
-    return ALL_TOKENS.map((t) => ({ slug: t.slug }));
+export const dynamicParams = true; // Allow rendering of tokens not in static params
+
+export async function generateStaticParams() {
+    // Pre-build the top 20 curated tokens for performance
+    return ALL_SLUGS.slice(0, 20).map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
-    const token = getToken(params.slug);
-    if (!token) return {};
+    const entry = getRegistryEntry(params.slug);
+    if (!entry) return { title: 'Token Not Found — SupplySide' };
+
     return {
-        title: `${token.name} (${token.ticker}) Supply Risk — SupplySide`,
-        description: `Dilution risk score: ${token.dilutionRiskScore}/100. Upcoming unlocks, emissions, vesting schedule, and historical price impact for ${token.name}.`,
+        title: `${entry.name} (${entry.ticker}) Supply Risk — SupplySide`,
+        description: `Dilution risk, upcoming unlocks, emissions, and vesting schedule for ${entry.name}.`,
     };
 }
 
@@ -45,9 +51,26 @@ function MetricPill({ label, value, highlight }: { label: string; value: string;
     );
 }
 
-export default function TokenPage({ params }: { params: { slug: string } }) {
-    const token = getToken(params.slug);
+export default async function TokenPage({ params }: { params: { slug: string } }) {
+    const entry = getRegistryEntry(params.slug);
+    if (!entry) notFound();
+
+    // Fetch live market data
+    const cgData = await getCoinData(entry.cgId);
+    if (!cgData) notFound();
+
+    const token = buildTokenFromMarket(cgData);
     if (!token) notFound();
+
+    // Fetch price history (for the PriceOverlayChart)
+    // We don't block the whole page on this if possible, but for a Server Component we await it here
+    const history = await getCoinHistory(entry.cgId).catch(() => null);
+    if (history && history.prices) {
+        token.historicalPriceData = history.prices.map(([ts, price]) => ({
+            date: new Date(ts).toISOString().split('T')[0],
+            price
+        }));
+    }
 
     const riskColor = riskLevelColor(token.dilutionRiskScore);
     const riskLabel = riskLevelLabel(token.dilutionRiskScore);
@@ -55,11 +78,11 @@ export default function TokenPage({ params }: { params: { slug: string } }) {
     const p90 = rolling90DayPressure(token);
 
     // Total upcoming unlocks (12 months)
-    const now = new Date(2026, 1, 27);
+    const now = new Date();
     const future12 = new Date(now); future12.setMonth(future12.getMonth() + 12);
     const upcoming12mo = token.unlockEvents.filter(ev => new Date(ev.date) >= now && new Date(ev.date) <= future12);
     const upcoming12moTokens = upcoming12mo.reduce((a, ev) => a + ev.amount, 0);
-    const upcoming12moUSD = upcoming12mo.reduce((a, ev) => a + ev.usdValue, 0);
+    const upcoming12moUSD = upcoming12mo.reduce((a, ev) => a + ev.usdValue, 0) || (upcoming12moTokens * token.currentPrice);
 
     return (
         <div className="max-w-7xl mx-auto px-4 py-8">
@@ -75,7 +98,6 @@ export default function TokenPage({ params }: { params: { slug: string } }) {
 
             {/* Token Header */}
             <div className="flex flex-wrap items-start gap-6 mb-8">
-                {/* Logo placeholder */}
                 <div
                     className="w-14 h-14 rounded-xl flex items-center justify-center text-white font-bold text-xl flex-shrink-0"
                     style={{ backgroundColor: `${token.logoColor}20`, border: `1px solid ${token.logoColor}30` }}
@@ -121,7 +143,7 @@ export default function TokenPage({ params }: { params: { slug: string } }) {
                             </p>
                         </div>
                     </div>
-                    <p className="text-xs text-slate-500">Time to unlock is approaching. Monitor closely.</p>
+                    <p className="text-xs text-slate-500">Upcoming supply expansion detected.</p>
                 </div>
             )}
 
@@ -150,7 +172,17 @@ export default function TokenPage({ params }: { params: { slug: string } }) {
                     {/* Emissions */}
                     <Section title="Emissions & Inflation" icon={<TrendingDown className="w-4 h-4" />}>
                         {token.emissions.length === 0 ? (
-                            <p className="text-slate-500 text-sm">No tracked ongoing emissions.</p>
+                            <div className="space-y-4">
+                                <p className="text-slate-500 text-sm">No curated ongoing emissions data.</p>
+                                <div className="pt-3 border-t border-[#22263a]">
+                                    <div className="flex justify-between">
+                                        <span className="text-xs text-slate-500">Supply Delta (1yr)</span>
+                                        <span className="text-xs font-mono font-semibold text-orange-400">
+                                            {token.riskBreakdown.forwardSupplyGrowth.value.toFixed(1)}%
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
                         ) : (
                             <div className="space-y-4">
                                 {token.emissions.map((em, i) => (
@@ -191,8 +223,9 @@ export default function TokenPage({ params }: { params: { slug: string } }) {
                                 <span className="text-slate-400">{token.lastUpdated}</span>
                             </div>
                             <p className="pt-2 text-slate-600 leading-relaxed">
-                                Sources: on-chain vesting contracts, project tokenomics documentation, and public disclosures.
-                                Figures marked &quot;estimated&quot; are based on disclosed formulas, not confirmed contracts.
+                                {token.isFullyCurated
+                                    ? "Full source: hand-researched from project docs, airdrop rules, and on-chain vesting contracts."
+                                    : "Estimated source: Market data via CoinGecko. Unlock schedule estimated from reported circulating/max supply ratio."}
                             </p>
                         </div>
                     </Section>
