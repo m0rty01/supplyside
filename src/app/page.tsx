@@ -1,5 +1,9 @@
 import Link from 'next/link';
-import { ALL_TOKENS, getTopRiskTokens, getTokensWithUpcomingUnlocks } from '@/lib/tokens';
+import { TOKEN_REGISTRY } from '@/lib/token-registry';
+import { getTopCoins } from '@/lib/api/coingecko';
+import { buildTokenFromMarket } from '@/lib/token-builder';
+import type { Token } from '@/types/token';
+import { ALL_TOKENS } from '@/lib/tokens';
 import { formatUSD, formatSupply, riskLevelColor, riskLevelLabel, rolling30DayPressure } from '@/lib/supply-utils';
 import { TrendingDown, AlertTriangle, BarChart2, Shield, Zap, Eye } from 'lucide-react';
 
@@ -28,10 +32,34 @@ function HowItWorksCard({ icon, title, desc }: { icon: React.ReactNode; title: s
     );
 }
 
-export default function HomePage() {
-    const topRisk = getTopRiskTokens(3);
-    const upcomingUnlocks = getTokensWithUpcomingUnlocks(45);
-    const extremeCount = ALL_TOKENS.filter((t) => t.dilutionRiskScore >= 75).length;
+export default async function HomePage() {
+    // Fetch live market data for top coins to compute real stats
+    // We fetch up to 250 to cover our full registry if possible
+    const cgData = await getTopCoins(250).catch(() => []);
+    const tokens = cgData
+        .map(buildTokenFromMarket)
+        .filter(Boolean) as Token[];
+
+    // Fallback if API fails
+    const displayTokens = tokens.length > 0 ? tokens : ALL_TOKENS;
+
+    const topRisk = [...displayTokens]
+        .sort((a, b) => b.dilutionRiskScore - a.dilutionRiskScore)
+        .slice(0, 3);
+
+    const extremeCount = displayTokens.filter((t) => t.dilutionRiskScore >= 75).length;
+
+    // Upcoming unlocks (45 days)
+    const now = new Date();
+    const cutoff = new Date(now);
+    cutoff.setDate(cutoff.getDate() + 45);
+
+    const tokensWithUnlocks = displayTokens.filter((t: Token) =>
+        t.unlockEvents.some((ev: any) => {
+            const d = new Date(ev.date);
+            return d >= now && d <= cutoff;
+        })
+    );
 
     return (
         <div>
@@ -71,7 +99,7 @@ export default function HomePage() {
                             Open Screener →
                         </Link>
                         <Link
-                            href="/token/arb"
+                            href="/token/tia"
                             className="px-6 py-3.5 rounded-xl border border-[#22263a] text-slate-300 font-medium text-sm hover:bg-[#111318] transition-all"
                         >
                             See a Token Analysis
@@ -81,7 +109,7 @@ export default function HomePage() {
                     {/* Stats row */}
                     <div className="flex flex-wrap gap-8 mt-16 pt-8 border-t border-[#22263a]">
                         <div>
-                            <p className="text-2xl font-bold text-white">{ALL_TOKENS.length}</p>
+                            <p className="text-2xl font-bold text-white">{TOKEN_REGISTRY.length}</p>
                             <p className="text-xs text-slate-500 mt-0.5">Assets Tracked</p>
                         </div>
                         <div>
@@ -89,7 +117,7 @@ export default function HomePage() {
                             <p className="text-xs text-slate-500 mt-0.5">Extreme Risk Right Now</p>
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-orange-400">{upcomingUnlocks.length}</p>
+                            <p className="text-2xl font-bold text-orange-400">{tokensWithUnlocks.length}</p>
                             <p className="text-xs text-slate-500 mt-0.5">Assets Unlocking in 45 Days</p>
                         </div>
                         <div>
@@ -168,8 +196,8 @@ export default function HomePage() {
                                     </div>
                                     <div className="flex items-center justify-between text-xs">
                                         <span className="text-slate-500">Annual inflation</span>
-                                        <span className={`font-mono ${token.emissions.reduce((a, e) => a + e.annualInflationPct, 0) > 5 ? 'text-orange-400' : 'text-slate-400'}`}>
-                                            {token.emissions.reduce((a, e) => a + e.annualInflationPct, 0).toFixed(1)}%
+                                        <span className={`font-mono ${token.emissions.reduce((a: number, e: any) => a + e.annualInflationPct, 0) > 5 ? 'text-orange-400' : 'text-slate-400'}`}>
+                                            {token.emissions.reduce((a: number, e: any) => a + e.annualInflationPct, 0).toFixed(1)}%
                                         </span>
                                     </div>
                                 </div>
@@ -194,7 +222,7 @@ export default function HomePage() {
             </section>
 
             {/* Upcoming Unlocks Alert */}
-            {upcomingUnlocks.length > 0 && (
+            {tokensWithUnlocks.length > 0 && (
                 <section className="max-w-7xl mx-auto px-4 pb-12">
                     <div className="rounded-2xl border border-orange-500/15 bg-orange-500/5 p-6">
                         <div className="flex items-center gap-3 mb-5">
@@ -203,16 +231,17 @@ export default function HomePage() {
                             </div>
                             <div>
                                 <h3 className="text-sm font-semibold text-white">Imminent Unlocks — Next 45 Days</h3>
-                                <p className="text-xs text-slate-400 mt-0.5">{upcomingUnlocks.length} assets with scheduled unlock events</p>
+                                <p className="text-xs text-slate-400 mt-0.5">{tokensWithUnlocks.length} assets with scheduled unlock events</p>
                             </div>
                         </div>
                         <div className="flex flex-wrap gap-3">
-                            {upcomingUnlocks.map((token) => {
-                                const now = new Date(2026, 1, 27);
-                                const cutoff = new Date(now); cutoff.setDate(cutoff.getDate() + 45);
+                            {tokensWithUnlocks.map((token: Token) => {
+                                const nowDate = new Date();
+                                const cutoffDate = new Date(nowDate);
+                                cutoffDate.setDate(cutoffDate.getDate() + 45);
                                 const nextUnlock = token.unlockEvents
-                                    .filter((ev) => new Date(ev.date) >= now && new Date(ev.date) <= cutoff)
-                                    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
+                                    .filter((ev: any) => new Date(ev.date) >= nowDate && new Date(ev.date) <= cutoffDate)
+                                    .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
                                 if (!nextUnlock) return null;
                                 return (
                                     <Link
