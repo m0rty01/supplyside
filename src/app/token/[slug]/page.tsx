@@ -14,8 +14,8 @@ import { Calendar, TrendingDown, AlertTriangle, Database, ChevronLeft } from 'lu
 export const dynamicParams = true; // Allow rendering of tokens not in static params
 
 export async function generateStaticParams() {
-    // Pre-build the top 20 curated tokens for performance
-    return ALL_SLUGS.slice(0, 20).map((slug) => ({ slug }));
+    // Force pre-rendering for all registered tokens (stable paths)
+    return ALL_SLUGS.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
