@@ -30,8 +30,8 @@ function FreshnessBadge({ source, fetchedAt }: { source: 'live' | 'static'; fetc
     const label = age < 60 ? 'just now' : `${Math.floor(age / 60)}m ago`;
     return (
         <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border ${source === 'live'
-                ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
-                : 'text-slate-400 bg-slate-500/10 border-slate-500/25'
+            ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
+            : 'text-slate-400 bg-slate-500/10 border-slate-500/25'
             }`}>
             {source === 'live' ? (
                 <><RefreshCw className="w-3 h-3" />Live · {label}</>
@@ -184,8 +184,8 @@ export default function ScreenerPage() {
                                     key={f.label}
                                     onClick={() => { setMinScore(f.min); setMaxScore(f.max); setPage(1); }}
                                     className={`px-3 py-2 rounded-lg text-xs font-medium transition-all border ${minScore === f.min && maxScore === f.max
-                                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                                            : 'border-[#22263a] text-slate-400 hover:bg-[#1a1d27]'
+                                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                        : 'border-[#22263a] text-slate-400 hover:bg-[#1a1d27]'
                                         }`}
                                 >
                                     {f.label}
@@ -203,8 +203,8 @@ export default function ScreenerPage() {
                             key={s}
                             onClick={() => { setSectorFilter(s); setPage(1); }}
                             className={`px-3 py-1 rounded-lg text-xs font-medium transition-all border ${sectorFilter === s
-                                    ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
-                                    : 'border-[#22263a] text-slate-500 hover:text-slate-300 hover:bg-[#1a1d27]'
+                                ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
+                                : 'border-[#22263a] text-slate-500 hover:text-slate-300 hover:bg-[#1a1d27]'
                                 }`}
                         >
                             {s}
@@ -213,8 +213,8 @@ export default function ScreenerPage() {
                     <button
                         onClick={() => { setCuratedOnly(!curatedOnly); setPage(1); }}
                         className={`ml-auto px-3 py-1 rounded-lg text-xs font-medium transition-all border flex items-center gap-1.5 ${curatedOnly
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                : 'border-[#22263a] text-slate-500 hover:text-slate-300 hover:bg-[#1a1d27]'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                            : 'border-[#22263a] text-slate-500 hover:text-slate-300 hover:bg-[#1a1d27]'
                             }`}
                     >
                         <CheckCircle2 className="w-3 h-3" /> Curated only
@@ -285,7 +285,7 @@ export default function ScreenerPage() {
                                                         <div className="flex items-center gap-1.5">
                                                             <p className="text-sm font-semibold text-slate-200">{token.name}</p>
                                                             {token.isFullyCurated && (
-                                                                <CheckCircle2 className="w-3 h-3 text-emerald-500" title="Fully curated tokenomics" />
+                                                                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                                                             )}
                                                         </div>
                                                         <p className="text-xs text-slate-500 font-mono">{token.ticker}</p>
