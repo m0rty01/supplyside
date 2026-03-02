@@ -21,7 +21,7 @@ async function cgFetch<T>(path: string, params: Record<string, string> = {}, rev
     const url = buildUrl(path, params);
 
     let attempts = 0;
-    const maxAttempts = 3;
+    const maxAttempts = 5;
 
     while (attempts < maxAttempts) {
         attempts++;
@@ -29,9 +29,12 @@ async function cgFetch<T>(path: string, params: Record<string, string> = {}, rev
             const res = await fetch(url, { next: { revalidate } });
 
             if (res.status === 429) {
-                // Rate limit hit — wait and retry
-                const waitTime = attempts * 2000; // 2s, 4s...
-                console.warn(`CoinGecko 429: Rate limit hit. Waiting ${waitTime}ms (Attempt ${attempts}/${maxAttempts})...`);
+                // Rate limit hit — wait and retry with exponential backoff + jitter
+                const baseWait = attempts * 5000; // 5s, 10s, 15s...
+                const jitter = Math.random() * 2000;
+                const waitTime = baseWait + jitter;
+
+                console.warn(`CoinGecko 429: Rate limit hit. Waiting ${Math.round(waitTime)}ms (Attempt ${attempts}/${maxAttempts})...`);
                 await new Promise(resolve => setTimeout(resolve, waitTime));
                 continue;
             }
@@ -42,7 +45,7 @@ async function cgFetch<T>(path: string, params: Record<string, string> = {}, rev
             return res.json() as Promise<T>;
         } catch (err) {
             if (attempts >= maxAttempts) throw err;
-            const waitTime = attempts * 1000;
+            const waitTime = attempts * 2000 + (Math.random() * 1000);
             await new Promise(resolve => setTimeout(resolve, waitTime));
         }
     }
